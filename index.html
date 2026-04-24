@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Supabase Todo App</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      padding: 60px 20px;
+    }
+
+    .container {
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.2);
+      width: 100%;
+      max-width: 520px;
+      padding: 40px 32px;
+    }
+
+    h1 {
+      font-size: 28px;
+      color: #1a1a2e;
+      margin-bottom: 8px;
+    }
+
+    .subtitle {
+      color: #888;
+      font-size: 14px;
+      margin-bottom: 28px;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 28px;
+    }
+
+    .input-row input {
+      flex: 1;
+      padding: 12px 16px;
+      border: 2px solid #e0e0e0;
+      border-radius: 10px;
+      font-size: 15px;
+      transition: border-color 0.2s;
+      outline: none;
+    }
+
+    .input-row input:focus {
+      border-color: #667eea;
+    }
+
+    .input-row button {
+      padding: 12px 22px;
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.1s, box-shadow 0.2s;
+      white-space: nowrap;
+    }
+
+    .input-row button:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 14px rgba(102, 126, 234, 0.4);
+    }
+
+    .input-row button:active { transform: translateY(0); }
+
+    .todo-list { list-style: none; }
+
+    .todo-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 16px;
+      border-radius: 10px;
+      margin-bottom: 8px;
+      background: #f8f9fb;
+      transition: background 0.15s;
+    }
+
+    .todo-item:hover { background: #f0f1f5; }
+
+    .todo-item.done .todo-text {
+      text-decoration: line-through;
+      color: #aaa;
+    }
+
+    .todo-item input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      accent-color: #667eea;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .todo-text {
+      flex: 1;
+      font-size: 15px;
+      color: #333;
+      word-break: break-word;
+    }
+
+    .delete-btn {
+      background: none;
+      border: none;
+      color: #ccc;
+      font-size: 20px;
+      cursor: pointer;
+      padding: 4px 8px;
+      border-radius: 6px;
+      transition: color 0.15s, background 0.15s;
+      line-height: 1;
+    }
+
+    .delete-btn:hover {
+      color: #e74c3c;
+      background: #fdecea;
+    }
+
+    .empty {
+      text-align: center;
+      padding: 40px 0;
+      color: #bbb;
+      font-size: 15px;
+    }
+
+    .stats {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid #eee;
+      font-size: 13px;
+      color: #999;
+    }
+
+    .error-banner {
+      background: #fdecea;
+      color: #c0392b;
+      padding: 12px 16px;
+      border-radius: 10px;
+      margin-bottom: 16px;
+      font-size: 14px;
+      display: none;
+    }
+
+    .loading {
+      text-align: center;
+      padding: 40px 0;
+      color: #999;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>📝 Todo List</h1>
+    <p class="subtitle">数据存储在 Supabase</p>
+
+    <div id="error" class="error-banner"></div>
+
+    <div class="input-row">
+      <input type="text" id="todoInput" placeholder="输入新的待办事项..." autofocus>
+      <button onclick="addTodo()">添加</button>
+    </div>
+
+    <div id="loading" class="loading">加载中...</div>
+    <ul id="todoList" class="todo-list" style="display:none"></ul>
+    <div id="empty" class="empty" style="display:none">🎉 暂无待办事项，添加一个吧！</div>
+
+    <div class="stats">
+      <span id="statsText"></span>
+      <span id="connectionStatus">连接中...</span>
+    </div>
+  </div>
+
+<script>
+  // =====================================================
+  // ⚠️ 在这里填入你的 Supabase 项目配置
+  // =====================================================
+  const SUPABASE_URL = 'https://fibqbryppxxoicxhiruz.supabase.co';
+  const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZpYnFicnlwcHh4b2ljeGhpcnV6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY5ODQ3NTQsImV4cCI6MjA5MjU2MDc1NH0._DC8jiO48pgY0WWGOMj4dchBilve5TTcM8GYTh8VoUQ';
+
+  const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  const todoInput = document.getElementById('todoInput');
+  const todoList = document.getElementById('todoList');
+  const loadingEl = document.getElementById('loading');
+  const emptyEl = document.getElementById('empty');
+  const errorEl = document.getElementById('error');
+  const statsText = document.getElementById('statsText');
+  const connectionStatus = document.getElementById('connectionStatus');
+
+  function showError(msg) {
+    errorEl.textContent = msg;
+    errorEl.style.display = 'block';
+    setTimeout(() => { errorEl.style.display = 'none'; }, 5000);
+  }
+
+  function renderList(todos) {
+    loadingEl.style.display = 'none';
+
+    if (todos.length === 0) {
+      todoList.style.display = 'none';
+      emptyEl.style.display = 'block';
+    } else {
+      todoList.style.display = 'block';
+      emptyEl.style.display = 'none';
+    }
+
+    todoList.innerHTML = todos.map(t => `
+      <li class="todo-item ${t.is_done ? 'done' : ''}">
+        <input type="checkbox" ${t.is_done ? 'checked' : ''} onchange="toggleTodo(${t.id}, ${!t.is_done})">
+        <span class="todo-text">${escapeHtml(t.title)}</span>
+        <button class="delete-btn" onclick="deleteTodo(${t.id})" title="删除">×</button>
+      </li>
+    `).join('');
+
+    const done = todos.filter(t => t.is_done).length;
+    statsText.textContent = `共 ${todos.length} 项，已完成 ${done} 项`;
+  }
+
+  function escapeHtml(text) {
+    const d = document.createElement('div');
+    d.textContent = text;
+    return d.innerHTML;
+  }
+
+  async function loadTodos() {
+    const { data, error } = await db
+      .from('todos')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      showError('加载失败: ' + error.message);
+      loadingEl.style.display = 'none';
+      connectionStatus.textContent = '❌ 连接失败';
+      return;
+    }
+
+    connectionStatus.textContent = '✅ 已连接';
+    renderList(data);
+  }
+
+  async function addTodo() {
+    const title = todoInput.value.trim();
+    if (!title) return;
+
+    todoInput.value = '';
+    const { error } = await db
+      .from('todos')
+      .insert([{ title, is_done: false }]);
+
+    if (error) {
+      showError('添加失败: ' + error.message);
+      return;
+    }
+    await loadTodos();
+  }
+
+  async function toggleTodo(id, isDone) {
+    const { error } = await db
+      .from('todos')
+      .update({ is_done: isDone })
+      .eq('id', id);
+
+    if (error) {
+      showError('更新失败: ' + error.message);
+      return;
+    }
+    await loadTodos();
+  }
+
+  async function deleteTodo(id) {
+    const { error } = await db
+      .from('todos')
+      .delete()
+      .eq('id', id);
+
+    if (error) {
+      showError('删除失败: ' + error.message);
+      return;
+    }
+    await loadTodos();
+  }
+
+  todoInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') addTodo();
+  });
+
+  loadTodos();
+</script>
+</body>
+</html>
